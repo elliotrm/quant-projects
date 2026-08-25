@@ -25,3 +25,33 @@ def efficient_weights(mu, cov, mu_target):
     D = A * C - B**2
     return ((C - B*mu_target) * inv_ones + (A*mu_target - B) * inv_mu) / D
 
+def tangency_weights(mu, cov, rf):
+    """Poids du portefeuille de Sharpe maximal."""
+    ones = np.ones(cov.shape[0])
+    excess = mu - rf * ones         # mu - rf * vecteur de uns
+    x = np.linalg.solve(cov, excess)               # resoudre cov @ x = excess
+    return x / x.sum()          # normaliser
+
+
+from scipy.optimize import minimize
+
+
+def constrained_weights(mu, cov, mu_target, w_max=1.0):
+    """Variance minimale sous contrainte de rendement, long only et poids plafonne."""
+    n = cov.shape[0]
+
+    def objective(w):
+        return w @ cov @ w          # on minimise la variance, pas la vol
+
+    constraints = [
+        {"type": "eq", "fun": lambda w: w.sum() - 1},
+        {"type": "eq", "fun": lambda w: w @ mu - mu_target},
+    ]
+    bounds = [(0.0, w_max)] * n
+    w0 = np.ones(n) / n
+
+    res = minimize(objective, w0, method="SLSQP",
+                   bounds=bounds, constraints=constraints)
+    if not res.success:
+        raise ValueError(f"echec de l'optimisation : {res.message}")
+    return res.x
